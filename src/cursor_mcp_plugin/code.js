@@ -887,7 +887,14 @@ async function createText(params) {
   } catch (error) {
     console.error("Error setting font size", error);
   }
-  setCharacters(textNode, text);
+  try {
+    if (!(await setCharacters(textNode, text))) {
+      throw new Error("Unable to set characters on the new text node");
+    }
+  } catch (error) {
+    textNode.remove();
+    throw error;
+  }
 
   // Set text color
   const paintStyle = {
