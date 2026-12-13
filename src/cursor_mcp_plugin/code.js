@@ -142,6 +142,12 @@ async function handleCommand(command, params) {
       return await getNodesInfo(params.nodeIds);
     case "read_my_design":
       return await readMyDesign();
+    case "create_shape":
+      return createShape(params);
+    case "add_shape_text":
+      return addShapeText(params);
+    case "create_connector":
+      return createConnector(params);
     case "create_rectangle":
       return await createRectangle(params);
     case "create_frame":
@@ -675,6 +681,77 @@ async function readMyDesign() {
     return responses;
   } catch (error) {
     throw new Error(`Error getting nodes info: ${error.message}`);
+  }
+}
+
+function requireFigJam() {
+  if (figma.editorType !== "figjam") {
+    throw new Error("This command requires a FigJam board");
+  }
+}
+
+async function getFigJamShape(nodeId) {
+  const shape = await figma.getNodeByIdAsync(nodeId);
+  if (!shape || shape.type !== "SHAPE_WITH_TEXT") {
+    throw new Error("Expected a FigJam shape with ID " + nodeId);
+  }
+  let parent = shape.parent;
+  while (parent && parent.type !== "PAGE") parent = parent.parent;
+  if (!parent || parent.id !== figma.currentPage.id) {
+    throw new Error("Shape must be on the current page");
+  }
+  return shape;
+}
+
+function createShape({ x, y, width, height, shapeType }) {
+  requireFigJam();
+  if (![x, y, width, height].every(Number.isFinite) || width < 0.01 || height < 0.01) {
+    throw new Error("Provide finite coordinates and dimensions of at least 0.01");
+  }
+  if (shapeType !== "SQUARE" && shapeType !== "ELLIPSE" &&
+      shapeType !== "DIAMOND" && shapeType !== "ROUNDED_RECTANGLE") {
+    throw new Error("Unsupported FigJam shape type");
+  }
+  const shape = figma.createShapeWithText();
+  try {
+    shape.shapeType = shapeType;
+    shape.resize(width, height);
+    shape.x = x;
+    shape.y = y;
+    return { id: shape.id, shapeType: shape.shapeType, x, y, width: shape.width, height: shape.height };
+  } catch (error) {
+    shape.remove();
+    throw error;
+  }
+}
+
+async function addShapeText({ nodeId, text }) {
+  requireFigJam();
+  const shape = await getFigJamShape(nodeId);
+  const font = shape.text.fontName;
+  if (font === figma.mixed) {
+    throw new Error("Cannot replace a shape label with mixed fonts");
+  }
+  await figma.loadFontAsync(font);
+  shape.text.characters = text;
+  return { id: shape.id, text: shape.text.characters };
+}
+
+async function createConnector({ startNodeId, endNodeId }) {
+  requireFigJam();
+  if (startNodeId === endNodeId) {
+    throw new Error("Choose two distinct FigJam shapes");
+  }
+  const start = await getFigJamShape(startNodeId);
+  const end = await getFigJamShape(endNodeId);
+  const connector = figma.createConnector();
+  try {
+    connector.connectorStart = { endpointNodeId: start.id, magnet: "AUTO" };
+    connector.connectorEnd = { endpointNodeId: end.id, magnet: "AUTO" };
+    return { id: connector.id, startNodeId, endNodeId };
+  } catch (error) {
+    connector.remove();
+    throw error;
   }
 }
 

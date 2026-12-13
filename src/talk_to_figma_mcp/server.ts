@@ -349,6 +349,53 @@ server.tool(
 );
 
 
+// Native FigJam tools do not require a copied connector template.
+const figJamShapeTypes = ["SQUARE", "ROUNDED_RECTANGLE", "ELLIPSE", "DIAMOND"] as const;
+
+async function runFigJamCommand<T extends "create_shape" | "add_shape_text" | "create_connector">(
+  command: T,
+  params: CommandParams[T]
+) {
+  try {
+    const result = await sendCommandToFigma(command, params);
+    return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+  } catch (error) {
+    return {
+      isError: true,
+      content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }],
+    };
+  }
+}
+
+server.tool(
+  "create_shape",
+  "Create a native FigJam shape and return its ID for labeling or connecting. FigJam only.",
+  {
+    x: z.number().finite(),
+    y: z.number().finite(),
+    width: z.number().finite().min(0.01),
+    height: z.number().finite().min(0.01),
+    shapeType: z.enum(figJamShapeTypes).default("SQUARE"),
+  },
+  ({ x, y, width, height, shapeType }) =>
+    runFigJamCommand("create_shape", { x, y, width, height, shapeType })
+);
+
+server.tool(
+  "add_shape_text",
+  "Set or replace the label of a FigJam shape on the current page. FigJam only.",
+  { nodeId: z.string().min(1), text: z.string() },
+  ({ nodeId, text }) => runFigJamCommand("add_shape_text", { nodeId, text })
+);
+
+server.tool(
+  "create_connector",
+  "Connect two different FigJam shapes on the current page without a template. FigJam only.",
+  { startNodeId: z.string().min(1), endNodeId: z.string().min(1) },
+  ({ startNodeId, endNodeId }) =>
+    runFigJamCommand("create_connector", { startNodeId, endNodeId })
+);
+
 // Create Rectangle Tool
 server.tool(
   "create_rectangle",
@@ -2619,6 +2666,9 @@ type FigmaCommand =
   | "get_node_info"
   | "get_nodes_info"
   | "read_my_design"
+  | "create_shape"
+  | "add_shape_text"
+  | "create_connector"
   | "create_rectangle"
   | "create_frame"
   | "create_text"
@@ -2664,6 +2714,15 @@ type CommandParams = {
   get_selection: Record<string, never>;
   get_node_info: { nodeId: string };
   get_nodes_info: { nodeIds: string[] };
+  create_shape: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    shapeType: (typeof figJamShapeTypes)[number];
+  };
+  add_shape_text: { nodeId: string; text: string };
+  create_connector: { startNodeId: string; endNodeId: string };
   create_rectangle: {
     x: number;
     y: number;

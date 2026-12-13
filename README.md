@@ -149,6 +149,19 @@ The MCP server provides the following tools for interacting with Figma:
 - `set_default_connector` - Set a copied FigJam connector as the default connector style for creating connections (must be set before creating connections)
 - `create_connections` - Create FigJam connector lines between nodes, based on prototype flows or custom mapping
 
+### Native FigJam shapes
+
+On a FigJam board, join the channel and check the current page before editing.
+These tools use native shapes and connectors, so no connector template is needed.
+
+1. Call `create_shape` twice, e.g. with `{"x":0,"y":0,"width":200,"height":100}` and
+   `{"x":320,"y":0,"width":160,"height":100,"shapeType":"DIAMOND"}`.
+   Save each returned `id`. Supported types are `SQUARE` (default), `ROUNDED_RECTANGLE`, `ELLIPSE` and `DIAMOND`.
+2. Call `add_shape_text` with `{"nodeId":"<first id>","text":"Start"}` to set or replace a label.
+   Labels with mixed fonts are left unchanged and return an error.
+3. Call `create_connector` with `{"startNodeId":"<first id>","endNodeId":"<second id>"}`.
+   Move either shape to check that the connector stays attached.
+
 ### Creating Elements
 
 - `create_rectangle` - Create a new rectangle with position, size, and optional name
