@@ -1693,9 +1693,35 @@ async function setTextContent(params) {
   }
 
   try {
-    await figma.loadFontAsync(node.fontName);
-
-    await setCharacters(node, text);
+    if (node.fontName === figma.mixed) {
+      // Mixed styles (e.g. "Label: <bold value>"): replace only the changed middle
+      // so every untouched character keeps its own font and fill.
+      const segments = node.getStyledTextSegments(["fontName"]);
+      await Promise.all(segments.map((s) => figma.loadFontAsync(s.fontName)));
+      const old = node.characters;
+      let head = 0;
+      while (head < old.length && head < text.length && old[head] === text[head]) head++;
+      let tail = 0;
+      while (
+        tail < old.length - head &&
+        tail < text.length - head &&
+        old[old.length - 1 - tail] === text[text.length - 1 - tail]
+      ) tail++;
+      const inserted = text.slice(head, text.length - tail);
+      const removedEnd = old.length - tail;
+      if (inserted.length > 0) {
+        // Take the style of the first replaced character, or of the one before when only inserting.
+        if (removedEnd > head) node.insertCharacters(head, inserted, "AFTER");
+        else node.insertCharacters(head, inserted, "BEFORE");
+      }
+      if (removedEnd > head) {
+        const start = head + inserted.length;
+        node.deleteCharacters(start, start + (removedEnd - head));
+      }
+    } else {
+      await figma.loadFontAsync(node.fontName);
+      await setCharacters(node, text);
+    }
 
     return {
       id: node.id,
