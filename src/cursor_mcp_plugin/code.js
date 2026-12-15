@@ -55,6 +55,20 @@ async function sendProgressUpdate(
 }
 
 // Show UI
+// Figma can throw on getNodeByIdAsync for nodes inside instance slots ("I<inst>;<slot>;<child>").
+// Fall back to finding the node by walking down from the top-level instance, which still works.
+async function getNodeSafe(id) {
+  try {
+    return await figma.getNodeByIdAsync(id);
+  } catch (error) {
+    if (typeof id !== "string" || id[0] !== "I") throw error;
+    const root = await figma.getNodeByIdAsync(id.slice(1).split(";")[0]);
+    const found = root && "findOne" in root ? root.findOne((n) => n.id === id) : null;
+    if (!found) throw error;
+    return found;
+  }
+}
+
 figma.showUI(__html__, { width: 350, height: 600 });
 
 // Initialize anonymous analytics client_id (persisted via clientStorage)
@@ -192,7 +206,7 @@ async function handleCommand(command, params) {
       // Check if instanceNode parameter is provided
       if (params && params.instanceNodeId) {
         // Get the instance node by ID
-        const instanceNode = await figma.getNodeByIdAsync(params.instanceNodeId);
+        const instanceNode = await getNodeSafe(params.instanceNodeId);
         if (!instanceNode) {
           throw new Error(`Instance node not found with ID: ${params.instanceNodeId}`);
         }
@@ -422,7 +436,7 @@ function filterFigmaNode(node) {
 }
 
 async function getNodeInfo(nodeId) {
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
 
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
@@ -439,7 +453,7 @@ async function getNodesInfo(nodeIds) {
   try {
     // Load all nodes in parallel
     const nodes = await Promise.all(
-      nodeIds.map((id) => figma.getNodeByIdAsync(id))
+      nodeIds.map((id) => getNodeSafe(id))
     );
 
     // Filter out any null values (nodes that weren't found)
@@ -580,7 +594,7 @@ async function getReactions(nodeIds) {
     for (let i = 0; i < nodeIds.length; i++) {
       try {
         const nodeId = nodeIds[i];
-        const node = await figma.getNodeByIdAsync(nodeId);
+        const node = await getNodeSafe(nodeId);
         
         if (!node) {
           processedCount++;
@@ -653,7 +667,7 @@ async function readMyDesign() {
   try {
     // Load all selected nodes in parallel
     const nodes = await Promise.all(
-      figma.currentPage.selection.map((node) => figma.getNodeByIdAsync(node.id))
+      figma.currentPage.selection.map((node) => getNodeSafe(node.id))
     );
 
     // Filter out any null values (nodes that weren't found)
@@ -696,7 +710,7 @@ async function createRectangle(params) {
 
   // If parentId is provided, append to that node, otherwise append to current page
   if (parentId) {
-    const parentNode = await figma.getNodeByIdAsync(parentId);
+    const parentNode = await getNodeSafe(parentId);
     if (!parentNode) {
       throw new Error(`Parent node not found with ID: ${parentId}`);
     }
@@ -807,7 +821,7 @@ async function createFrame(params) {
 
   // If parentId is provided, append to that node, otherwise append to current page
   if (parentId) {
-    const parentNode = await figma.getNodeByIdAsync(parentId);
+    const parentNode = await getNodeSafe(parentId);
     if (!parentNode) {
       throw new Error(`Parent node not found with ID: ${parentId}`);
     }
@@ -903,7 +917,7 @@ async function createText(params) {
 
   // If parentId is provided, append to that node, otherwise append to current page
   if (parentId) {
-    const parentNode = await figma.getNodeByIdAsync(parentId);
+    const parentNode = await getNodeSafe(parentId);
     if (!parentNode) {
       throw new Error(`Parent node not found with ID: ${parentId}`);
     }
@@ -943,7 +957,7 @@ async function setFillColor(params) {
     throw new Error("Missing nodeId parameter");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
@@ -993,7 +1007,7 @@ async function setStrokeColor(params) {
     throw new Error("Missing nodeId parameter");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
@@ -1054,7 +1068,7 @@ async function setImageFill(params) {
     );
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
@@ -1140,7 +1154,7 @@ async function renameNode(params) {
     throw new Error("Missing name parameter");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
@@ -1195,12 +1209,12 @@ async function setParent(params) {
     throw new Error("Missing parentId parameter");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
 
-  const parentNode = await figma.getNodeByIdAsync(parentId);
+  const parentNode = await getNodeSafe(parentId);
   if (!parentNode) {
     throw new Error(`Parent node not found with ID: ${parentId}`);
   }
@@ -1263,7 +1277,7 @@ async function moveNode(params) {
     throw new Error("Missing x or y parameters");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
@@ -1294,7 +1308,7 @@ async function resizeNode(params) {
     throw new Error("Missing width or height parameters");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
@@ -1320,7 +1334,7 @@ async function deleteNode(params) {
     throw new Error("Missing nodeId parameter");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
@@ -1466,7 +1480,7 @@ async function createComponentInstance(params) {
 
     if (componentId) {
       // Local component: get node directly by ID
-      const node = await figma.getNodeByIdAsync(componentId);
+      const node = await getNodeSafe(componentId);
       if (!node) {
         throw new Error(`Component node not found with id: ${componentId}`);
       }
@@ -1484,7 +1498,7 @@ async function createComponentInstance(params) {
     instance.y = y;
 
     if (parentId) {
-      const parent = await figma.getNodeByIdAsync(parentId);
+      const parent = await getNodeSafe(parentId);
       if (parent && "appendChild" in parent) {
         parent.appendChild(instance);
       } else {
@@ -1519,7 +1533,7 @@ async function exportNodeAsImage(params) {
     throw new Error("Missing nodeId parameter");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
@@ -1632,7 +1646,7 @@ async function setCornerRadius(params) {
     throw new Error("Missing radius parameter");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
@@ -1683,7 +1697,7 @@ async function setTextContent(params) {
     throw new Error("Missing text parameter");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
@@ -1693,9 +1707,35 @@ async function setTextContent(params) {
   }
 
   try {
-    await figma.loadFontAsync(node.fontName);
-
-    await setCharacters(node, text);
+    if (node.fontName === figma.mixed) {
+      // Mixed styles (e.g. "Label: <bold value>"): replace only the changed middle
+      // so every untouched character keeps its own font and fill.
+      const segments = node.getStyledTextSegments(["fontName"]);
+      await Promise.all(segments.map((s) => figma.loadFontAsync(s.fontName)));
+      const old = node.characters;
+      let head = 0;
+      while (head < old.length && head < text.length && old[head] === text[head]) head++;
+      let tail = 0;
+      while (
+        tail < old.length - head &&
+        tail < text.length - head &&
+        old[old.length - 1 - tail] === text[text.length - 1 - tail]
+      ) tail++;
+      const inserted = text.slice(head, text.length - tail);
+      const removedEnd = old.length - tail;
+      if (inserted.length > 0) {
+        // Take the style of the first replaced character, or of the one before when only inserting.
+        if (removedEnd > head) node.insertCharacters(head, inserted, "AFTER");
+        else node.insertCharacters(head, inserted, "BEFORE");
+      }
+      if (removedEnd > head) {
+        const start = head + inserted.length;
+        node.deleteCharacters(start, start + (removedEnd - head));
+      }
+    } else {
+      await figma.loadFontAsync(node.fontName);
+      await setCharacters(node, text);
+    }
 
     return {
       id: node.id,
@@ -1954,7 +1994,7 @@ async function cloneNode(params) {
     throw new Error("Missing nodeId parameter");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node not found with ID: ${nodeId}`);
   }
@@ -1997,7 +2037,7 @@ async function scanTextNodes(params) {
     commandId = generateCommandId(),
   } = params || {};
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
 
   if (!node) {
     console.error(`Node with ID ${nodeId} not found`);
@@ -2510,7 +2550,7 @@ async function setMultipleTextContents(params) {
         );
 
         // Get the text node to update (just to check it exists and get original text)
-        const textNode = await figma.getNodeByIdAsync(replacement.nodeId);
+        const textNode = await getNodeSafe(replacement.nodeId);
 
         if (!textNode) {
           console.error(`Text node not found: ${replacement.nodeId}`);
@@ -2698,7 +2738,7 @@ async function getAnnotations(params) {
 
     if (nodeId) {
       // Get annotations for a specific node
-      const node = await figma.getNodeByIdAsync(nodeId);
+      const node = await getNodeSafe(nodeId);
       if (!node) {
         throw new Error(`Node not found: ${nodeId}`);
       }
@@ -2796,7 +2836,7 @@ async function setAnnotation(params) {
 
     console.log("Attempting to get node:", nodeId);
     // Get and validate node
-    const node = await figma.getNodeByIdAsync(nodeId);
+    const node = await getNodeSafe(nodeId);
     console.log("Node lookup result:", {
       id: nodeId,
       found: !!node,
@@ -2888,7 +2928,7 @@ async function scanNodesByTypes(params) {
     throw new Error("No types specified to search for");
   }
 
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
 
   if (!node) {
     throw new Error(`Node with ID ${nodeId} not found`);
@@ -3151,7 +3191,7 @@ async function deleteMultipleNodes(params) {
     // Process deletions within a chunk in parallel
     const chunkPromises = chunk.map(async (nodeId) => {
       try {
-        const node = await figma.getNodeByIdAsync(nodeId);
+        const node = await getNodeSafe(nodeId);
 
         if (!node) {
           console.error(`Node not found: ${nodeId}`);
@@ -3358,7 +3398,7 @@ async function getValidTargetInstances(targetNodeIds) {
       return { success: false, message: "No instances provided" };
     }
     for (const targetNodeId of targetNodeIds) {
-      const targetNode = await figma.getNodeByIdAsync(targetNodeId);
+      const targetNode = await getNodeSafe(targetNodeId);
       if (targetNode && targetNode.type === "INSTANCE") {
         targetInstances.push(targetNode);
       }
@@ -3385,7 +3425,7 @@ async function getSourceInstanceData(sourceInstanceId) {
   }
 
   // Get source instance by ID
-  const sourceInstance = await figma.getNodeByIdAsync(sourceInstanceId);
+  const sourceInstance = await getNodeSafe(sourceInstanceId);
   if (!sourceInstance) {
     return {
       success: false,
@@ -3478,7 +3518,7 @@ async function setInstanceOverrides(targetInstances, sourceResult) {
 
           // Replace source instance ID with target instance ID in the node path
           const overrideNodeId = override.id.replace(sourceInstance.id, targetInstance.id);
-          const overrideNode = await figma.getNodeByIdAsync(overrideNodeId);
+          const overrideNode = await getNodeSafe(overrideNodeId);
 
           if (!overrideNode) {
             console.log(`Override node not found: ${overrideNodeId}`);
@@ -3486,7 +3526,7 @@ async function setInstanceOverrides(targetInstances, sourceResult) {
           }
 
           // Get source node to copy properties from
-          const sourceNode = await figma.getNodeByIdAsync(override.id);
+          const sourceNode = await getNodeSafe(override.id);
           if (!sourceNode) {
             console.log(`Source node not found: ${override.id}`);
             continue;
@@ -3589,7 +3629,7 @@ async function setLayoutMode(params) {
   const { nodeId, layoutMode = "NONE", layoutWrap = "NO_WRAP" } = params || {};
 
   // Get the target node
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node with ID ${nodeId} not found`);
   }
@@ -3625,7 +3665,7 @@ async function setPadding(params) {
     params || {};
 
   // Get the target node
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node with ID ${nodeId} not found`);
   }
@@ -3667,7 +3707,7 @@ async function setAxisAlign(params) {
   const { nodeId, primaryAxisAlignItems, counterAxisAlignItems } = params || {};
 
   // Get the target node
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node with ID ${nodeId} not found`);
   }
@@ -3733,7 +3773,7 @@ async function setLayoutSizing(params) {
   const { nodeId, layoutSizingHorizontal, layoutSizingVertical } = params || {};
 
   // Get the target node
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node with ID ${nodeId} not found`);
   }
@@ -3825,7 +3865,7 @@ async function setItemSpacing(params) {
   }
 
   // Get the target node
-  const node = await figma.getNodeByIdAsync(nodeId);
+  const node = await getNodeSafe(nodeId);
   if (!node) {
     throw new Error(`Node with ID ${nodeId} not found`);
   }
@@ -3885,7 +3925,7 @@ async function setDefaultConnector(params) {
   // If connectorId is provided, search and set by that ID (do not check existing storage)
   if (connectorId) {
     // Get node by specified ID
-    const node = await figma.getNodeByIdAsync(connectorId);
+    const node = await getNodeSafe(connectorId);
     if (!node) {
       throw new Error(`Connector node not found with ID: ${connectorId}`);
     }
@@ -3913,7 +3953,7 @@ async function setDefaultConnector(params) {
       // If there is an existing connector ID, check if the node is still valid
       if (existingConnectorId) {
         try {
-          const existingConnector = await figma.getNodeByIdAsync(existingConnectorId);
+          const existingConnector = await getNodeSafe(existingConnectorId);
           
           // If the stored connector still exists and is of type CONNECTOR
           if (existingConnector && existingConnector.type === 'CONNECTOR') {
@@ -3971,7 +4011,7 @@ async function createCursorNode(targetNodeId) {
     <path d="M16 8V35.2419L22 28.4315L27 39.7823C27 39.7823 28.3526 40.2722 29 39.7823C29.6474 39.2924 30.2913 38.3057 30 37.5121C28.6247 33.7654 25 26.1613 25 26.1613H32L16 8Z" fill="#202125" />
   </svg>`;
   try {
-    const targetNode = await figma.getNodeByIdAsync(targetNodeId);
+    const targetNode = await getNodeSafe(targetNodeId);
     if (!targetNode) throw new Error("Target node not found");
 
     // The targetNodeId has semicolons since it is a nested node.
@@ -3982,7 +4022,7 @@ async function createCursorNode(targetNodeId) {
     if (!parentNodeId) throw new Error("Could not determine parent node ID");
 
     // Find the parent node to append cursor node as child
-    let parentNode = await figma.getNodeByIdAsync(parentNodeId);
+    let parentNode = await getNodeSafe(parentNodeId);
     if (!parentNode) throw new Error("Parent node not found");
 
     // If the parent node is not eligible to appendChild, set the parentNode to the parent of the parentNode
@@ -4099,7 +4139,7 @@ async function createConnections(params) {
   }
   
   // Get the default connector
-  const defaultConnector = await figma.getNodeByIdAsync(defaultConnectorId);
+  const defaultConnector = await getNodeSafe(defaultConnectorId);
   if (!defaultConnector) {
     throw new Error(`Default connector not found with ID: ${defaultConnectorId}`);
   }
@@ -4131,7 +4171,7 @@ async function createConnections(params) {
         startId = cursorResult.id; 
       }  
       
-      const startNode = await figma.getNodeByIdAsync(startId);
+      const startNode = await getNodeSafe(startId);
       if (!startNode) throw new Error(`Start node not found with ID: ${startId}`);
 
       // Check and potentially replace end node ID
@@ -4143,7 +4183,7 @@ async function createConnections(params) {
         }
         endId = cursorResult.id;
       }
-      const endNode = await figma.getNodeByIdAsync(endId);
+      const endNode = await getNodeSafe(endId);
       if (!endNode) throw new Error(`End node not found with ID: ${endId}`);
 
       
@@ -4278,7 +4318,7 @@ async function setFocus(params) {
     throw new Error("Missing nodeId parameter");
   }
 
-  const node = await figma.getNodeByIdAsync(params.nodeId);
+  const node = await getNodeSafe(params.nodeId);
   if (!node) {
     throw new Error(`Node with ID ${params.nodeId} not found`);
   }
@@ -4312,7 +4352,7 @@ async function setSelections(params) {
   const notFoundIds = [];
   
   for (const nodeId of params.nodeIds) {
-    const node = await figma.getNodeByIdAsync(nodeId);
+    const node = await getNodeSafe(nodeId);
     if (node) {
       nodes.push(node);
     } else {
