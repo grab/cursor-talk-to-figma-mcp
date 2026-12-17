@@ -727,7 +727,8 @@
             channel: state.channel,
             message: {
               id,
-              result,
+              // JSON drops undefined, and a message without a result is not read as a response
+              result: result === undefined ? null : result,
             },
           })
         );

@@ -2934,11 +2934,14 @@ function connectToFigma(port: number = 3055) {
       logger.debug(`Received message: ${JSON.stringify(myResponse)}`);
       logger.log('myResponse' + JSON.stringify(myResponse));
 
-      // Handle response to a request
+      // Handle response to a request. A response has a `result` or an `error`. The result can be
+      // falsy (null, 0, false or ""), so check that the field is there rather than its value.
       if (
+        myResponse &&
+        typeof myResponse === 'object' &&
         myResponse.id &&
         pendingRequests.has(myResponse.id) &&
-        myResponse.result
+        ('result' in myResponse || myResponse.error)
       ) {
         const request = pendingRequests.get(myResponse.id)!;
         clearTimeout(request.timeout);
@@ -2947,9 +2950,7 @@ function connectToFigma(port: number = 3055) {
           logger.error(`Error from Figma: ${myResponse.error}`);
           request.reject(new Error(myResponse.error));
         } else {
-          if (myResponse.result) {
-            request.resolve(myResponse.result);
-          }
+          request.resolve(myResponse.result);
         }
 
         pendingRequests.delete(myResponse.id);
