@@ -1337,39 +1337,67 @@ async function deleteNode(params) {
   return nodeInfo;
 }
 
-async function getStyles() {
-  const styles = {
-    colors: await figma.getLocalPaintStylesAsync(),
-    texts: await figma.getLocalTextStylesAsync(),
-    effects: await figma.getLocalEffectStylesAsync(),
-    grids: await figma.getLocalGridStylesAsync(),
-  };
+// Figma's API can return symbols (e.g. figma.mixed). They cannot cross
+// the plugin UI's postMessage boundary. Preserve unavailable values as null
+// instead of inventing a font, paint, or other style value.
+function serializeStyleValue(value) {
+  if (typeof value === "symbol") return null;
+  if (Array.isArray(value)) return value.map(serializeStyleValue);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        serializeStyleValue(entry),
+      ])
+    );
+  }
+  return value;
+}
 
-  return {
-    colors: styles.colors.map((style) => ({
+async function getStyles() {
+  const [colors, texts, effects, grids] = await Promise.all([
+    figma.getLocalPaintStylesAsync(),
+    figma.getLocalTextStylesAsync(),
+    figma.getLocalEffectStylesAsync(),
+    figma.getLocalGridStylesAsync(),
+  ]);
+
+  return serializeStyleValue({
+    colors: colors.map((style) => ({
       id: style.id,
       name: style.name,
       key: style.key,
+      // Keep the original singular property for existing clients.
       paint: style.paints[0],
+      paints: style.paints,
     })),
-    texts: styles.texts.map((style) => ({
+    texts: texts.map((style) => ({
       id: style.id,
       name: style.name,
       key: style.key,
       fontSize: style.fontSize,
       fontName: style.fontName,
+      lineHeight: style.lineHeight,
+      letterSpacing: style.letterSpacing,
+      textCase: style.textCase,
+      textDecoration: style.textDecoration,
+      paragraphIndent: style.paragraphIndent,
+      paragraphSpacing: style.paragraphSpacing,
+      leadingTrim: style.leadingTrim,
     })),
-    effects: styles.effects.map((style) => ({
+    effects: effects.map((style) => ({
       id: style.id,
       name: style.name,
       key: style.key,
+      effects: style.effects,
     })),
-    grids: styles.grids.map((style) => ({
+    grids: grids.map((style) => ({
       id: style.id,
       name: style.name,
       key: style.key,
+      layoutGrids: style.layoutGrids,
     })),
-  };
+  });
 }
 
 async function getLocalComponents(params) {

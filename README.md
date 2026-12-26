@@ -189,7 +189,7 @@ The MCP server provides the following tools for interacting with Figma:
 
 ### Components & Styles
 
-- `get_styles` - Get information about local styles
+- `get_styles` - Get local paint, text, effect and grid styles, including paint layers, typography metrics, effect layers and layout grids. The original `paint` field is retained; unavailable or mixed values are returned as `null` rather than causing serialization errors.
 - `get_local_components` - Get information about local components
 - `create_component_instance` - Create an instance of a component
 - `get_instance_overrides` - Extract override properties from a selected component instance
@@ -215,6 +215,8 @@ The MCP server includes several helper prompts to guide you through complex desi
 - `reaction_to_connector_strategy` - Strategy for converting Figma prototype reactions to connector lines using the output of 'get_reactions', and guiding the use 'create_connections' in sequence
 
 ## Development
+
+Run the plugin style-export regression tests with `node --test tests/style-export.test.mjs` (Node.js 18+). The tests exercise the actual plugin message handler and do not require a Figma installation.
 
 ### Building the Figma Plugin
 
