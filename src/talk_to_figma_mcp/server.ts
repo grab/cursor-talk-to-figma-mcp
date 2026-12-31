@@ -176,6 +176,47 @@ server.tool(
   }
 );
 
+const unitValue = z.number().finite().min(0).max(1);
+const stopColor = z.object({
+  r: unitValue, g: unitValue, b: unitValue, a: unitValue,
+}).strict();
+
+async function nodeEditRequest(
+  command: "get_editable_node" | "apply_node_patch", params: unknown
+) {
+  try {
+    const result = await sendCommandToFigma(command, params);
+    return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+  } catch (error) {
+    return {
+      isError: true,
+      content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }],
+    };
+  }
+}
+
+server.tool(
+  "get_editable_node",
+  "Read a selected node's editable values and version for apply_node_patch.",
+  { nodeId: z.string().min(1) },
+  (params) => nodeEditRequest("get_editable_node", params)
+);
+
+server.tool(
+  "apply_node_patch",
+  "Update a selected node using its latest get_editable_node version. Re-read on conflict.",
+  {
+    nodeId: z.string().min(1),
+    expected: z.string().min(1).describe("Version returned by get_editable_node"),
+    patch: z.object({
+      opacity: unitValue.optional(),
+      strokeStopColors: z.array(stopColor).min(1).optional()
+        .describe("One RGBA color per existing stop, in gradient order"),
+    }).strict().refine((patch) => Object.keys(patch).length > 0, "Empty patch"),
+  },
+  (params) => nodeEditRequest("apply_node_patch", params)
+);
+
 // Node Info Tool
 server.tool(
   "get_node_info",
@@ -2616,6 +2657,8 @@ This detailed process ensures you correctly interpret the reaction data, prepare
 type FigmaCommand =
   | "get_document_info"
   | "get_selection"
+  | "get_editable_node"
+  | "apply_node_patch"
   | "get_node_info"
   | "get_nodes_info"
   | "read_my_design"
