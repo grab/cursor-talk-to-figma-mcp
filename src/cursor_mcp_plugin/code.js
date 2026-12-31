@@ -130,6 +130,10 @@ async function handleCommand(command, params) {
       return await getDocumentInfo();
     case "get_selection":
       return await getSelection();
+    case "get_editable_node":
+      return editableSnapshot(selectedNode(params.nodeId));
+    case "apply_node_patch":
+      return applyNodePatch(params);
     case "get_node_info":
       if (!params || !params.nodeId) {
         throw new Error("Missing nodeId parameter");
@@ -419,6 +423,106 @@ function filterFigmaNode(node) {
   }
 
   return filtered;
+}
+
+// Scope snapshot comparisons to one plugin run.
+const editSession = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+
+function selectedNode(nodeId) {
+  const node = figma.currentPage.selection.find((item) => item.id === nodeId);
+  if (!node) throw new Error("Node is not selected on the current page");
+  return node;
+}
+
+function hasBindings(value) {
+  return value.boundVariables && Object.keys(value.boundVariables).length > 0;
+}
+
+function editableGradient(node) {
+  if (node.strokeStyleId !== "") return;
+  const strokes = node.strokes;
+  if (!Array.isArray(strokes) || strokes.length !== 1) return;
+  const paint = strokes[0];
+  if (!paint.type.startsWith("GRADIENT_") || hasBindings(paint)) return;
+  if (paint.gradientStops.some(hasBindings)) return;
+  return paint;
+}
+
+function editableSnapshot(target) {
+  const node = { id: target.id, name: target.name, type: target.type };
+  const bindings = target.boundVariables || {};
+  if (typeof target.opacity === "number" && !bindings.opacity) {
+    node.opacity = target.opacity;
+  }
+  const gradient = bindings.strokes && bindings.strokes.length
+    ? undefined
+    : editableGradient(target);
+  if (gradient) {
+    node.strokeStopColors = gradient.gradientStops.map((stop) => stop.color);
+  }
+  // Include geometry so moving a gradient handle invalidates a pending edit.
+  const version = JSON.stringify([
+    editSession, figma.currentPage.id, target.parent.id, node, gradient,
+  ]);
+  return { node, version };
+}
+
+function isUnitValue(value) {
+  return Number.isFinite(value) && value >= 0 && value <= 1;
+}
+
+function isStopColor(color) {
+  return color && typeof color === "object" && !Array.isArray(color) &&
+    Object.keys(color).length === 4 &&
+    ["r", "g", "b", "a"].every((key) => isUnitValue(color[key]));
+}
+
+function applyNodePatch({ nodeId, expected, patch }) {
+  const target = selectedNode(nodeId);
+  const before = editableSnapshot(target);
+  if (before.version !== expected) throw new Error("Node changed. Read it again.");
+
+  // Relay clients can bypass the MCP schema. Check every field before writing.
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+    throw new Error("Expected a property patch");
+  }
+  const keys = Object.keys(patch);
+  if (!keys.length || keys.some((key) =>
+    (key !== "opacity" && key !== "strokeStopColors") ||
+    !Object.prototype.hasOwnProperty.call(before.node, key)
+  )) {
+    throw new Error("Empty patch or unsupported property");
+  }
+  const changeOpacity = keys.includes("opacity");
+  if (changeOpacity && !isUnitValue(patch.opacity)) {
+    throw new Error("Expected opacity between 0 and 1");
+  }
+
+  let strokes;
+  if (keys.includes("strokeStopColors")) {
+    const colors = patch.strokeStopColors;
+    const gradient = editableGradient(target);
+    if (!Array.isArray(colors) || colors.length !== gradient.gradientStops.length ||
+        !colors.every(isStopColor)) {
+      throw new Error("Expected one RGBA color per existing gradient stop");
+    }
+    const gradientStops = gradient.gradientStops.map((stop, i) =>
+      Object.assign({}, stop, { color: colors[i] })
+    );
+    strokes = [Object.assign({}, gradient, { gradientStops })];
+  }
+
+  // No await between the version check and the setters.
+  if (changeOpacity) target.opacity = patch.opacity;
+  if (strokes) {
+    try {
+      target.strokes = strokes;
+    } catch (error) {
+      if (changeOpacity) target.opacity = before.node.opacity;
+      throw error;
+    }
+  }
+  return editableSnapshot(target);
 }
 
 async function getNodeInfo(nodeId) {

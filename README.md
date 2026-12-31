@@ -122,6 +122,28 @@ To develop, update your mcp config to direct to your local directory.
 }
 ```
 
+### Local script example
+
+Use the [development plugin](#figma-plugin) from the same checkout as the script.
+Run `bun install` and `bun socket`, then open the plugin in a scratch file.
+Select rectangles with gradient strokes and a rectangle with a solid stroke.
+Run the example in a second terminal with the channel shown in the plugin.
+
+```sh
+bun scripts/soften-borders.mjs YOUR_CHANNEL
+```
+
+[The example](scripts/soften-borders.mjs) starts its own MCP client, reads the
+selection and multiplies the last stop's alpha by 0.8 on each eligible border.
+Check the resulting alpha, angle and stop positions in Figma. The solid stroke
+should stay unchanged. Running the script again multiplies the alpha again.
+
+[useFigma](scripts/use-figma.mjs) runs a trusted callback locally. It reads
+each requested node once and sends one patch per changed node after the callback
+returns. Only selected nodes with supported values are editable. Each write
+checks the snapshot version. Earlier writes can succeed before a later one
+fails. Inspect the affected nodes before retrying.
+
 ## MCP Tools
 
 The MCP server provides the following tools for interacting with Figma:
@@ -172,6 +194,8 @@ The MCP server provides the following tools for interacting with Figma:
 
 ### Styling
 
+- `get_editable_node` - Read a selected node's identity, supported values and version
+- `apply_node_patch` - Pass `nodeId`, the version as `expected`, and a nonempty `patch` with `opacity` (0–1) or `strokeStopColors` (one RGBA color per stop on a single unstyled, unbound gradient stroke)
 - `set_fill_color` - Set the fill color of a node (RGBA)
 - `set_stroke_color` - Set the stroke color and weight of a node
 - `set_corner_radius` - Set the corner radius of a node with optional per-corner control
